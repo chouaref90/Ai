@@ -60,14 +60,17 @@ button,input,select{font-family:inherit;font-size:inherit}
 .round input{display:none}
 .badge{position:absolute;top:-2px;right:-2px;background:var(--red);color:#fff;font-size:11px;font-weight:600;border-radius:10px;padding:1px 6px}
 .big-btn{min-height:60px;font-size:17px}
-.auto{display:flex;align-items:center;gap:8px;color:var(--side-txt);font-size:13px;justify-content:center;padding-bottom:8px}
-.auto input{accent-color:var(--orange);width:18px;height:18px}
 
 /* ---------- Carte résultat ---------- */
 .result{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,26,48,.86);padding:16px;z-index:5;overflow:auto}
 .r-card{background:#fff;color:var(--txt);border-radius:16px;padding:20px 18px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
 .r-top{display:flex;gap:14px;align-items:center}
-.r-top img{width:92px;height:92px;border-radius:12px;object-fit:cover;flex:0 0 92px}
+.r-pic{width:100%;border-radius:12px;display:block;background:#081A30}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:5px 11px;font-size:12.5px;font-weight:600;color:#fff}
+.chip b{background:rgba(255,255,255,.25);border-radius:10px;padding:0 6px}
+.sens{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--mute)}
+.sens input{flex:1;accent-color:var(--accent)}
 .tag{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:4px 12px;border-radius:20px;display:inline-block}
 .tag.ok{background:var(--green-l);color:var(--green)}
 .tag.p2{background:var(--orange-l);color:var(--orange-d)}
@@ -127,7 +130,6 @@ button,input,select{font-family:inherit;font-size:inherit}
     <div class="k-status" id="status">Détection des anomalies de propreté</div>
   </div>
 
-  <label class="auto"><input type="checkbox" id="auto"> Analyse automatique toutes les 3 s</label>
   <div class="k-actions">
     <label class="round" title="Importer une photo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
@@ -143,12 +145,11 @@ button,input,select{font-family:inherit;font-size:inherit}
   <!-- Carte résultat -->
   <div class="result hidden" id="result">
     <div class="r-card">
-      <div class="r-top">
-        <img id="rImg" alt="">
-        <div><span class="tag" id="rTag"></span><div class="r-cat" id="rCat"></div><div class="r-conf" id="rConf"></div></div>
-      </div>
-      <div class="bars" id="rBars"></div>
-      <label class="field">Corriger la catégorie si besoin<select id="rSel"></select></label>
+      <canvas class="r-pic" id="rPic"></canvas>
+      <div class="chips" id="rChips"></div>
+      <label class="sens">Sensibilité <input type="range" id="rSens" min="5" max="40" value="15"><span id="rSensV">15</span></label>
+      <div><span class="tag" id="rTag"></span><div class="r-cat" id="rCat"></div><div class="r-conf">Constat proposé à partir des déchets détectés</div></div>
+      <label class="field">Corriger le constat si besoin<select id="rSel"></select></label>
       <label class="field">Remarque (rue, quartier, n° de bac…)<input id="rNote" placeholder="Ex. : Bd Al Qods, face école"></label>
       <div class="r-gps" id="rGps"></div>
       <div class="r-btns">
@@ -172,39 +173,66 @@ button,input,select{font-family:inherit;font-size:inherit}
     <div class="kpis">
       <div class="kpi"><b id="kTot">0</b><small>Constats</small></div>
       <div class="kpi"><b id="kAno" style="color:var(--red)">0</b><small>Anomalies</small></div>
-      <div class="kpi"><b id="kOk" style="color:var(--green)">0</b><small>Conformes</small></div>
+      <div class="kpi"><b id="kObj" style="color:var(--accent)">0</b><small>Déchets détectés</small></div>
     </div>
+    <h3 style="font-size:13px;font-weight:600;margin:4px 0 8px">Déchets par type</h3>
     <div class="cats" id="cats"></div>
   </div>
   <div class="hist">
     <h3>Détail <button class="btn line" id="csvBtn" style="min-height:36px;padding:6px 12px;font-size:12.5px">Export CSV</button></h3>
     <div id="hList"><div class="empty">Aucun constat pour l'instant.</div></div>
   </div>
-  <p class="note">Prototype de test : les constats restent sur ce téléphone le temps de la session. Les corrections de catégorie serviront à entraîner un modèle SOS.</p>
+  <p class="note">Prototype de test : les constats restent sur ce téléphone le temps de la session. Les corrections serviront à entraîner un modèle SOS.</p>
 </div>
 
 <script type="module">
-// ================= CATÉGORIES SOS =================
-// prompt : description en anglais pour le modèle CLIP ; niv : ok = conforme, p2 = à traiter, p1 = prioritaire
-const CATS = [
-  {id:"depot",   fr:"Dépôt sauvage",               niv:"p1", prompt:"an illegal dump with a big pile of garbage on the street"},
-  {id:"debord",  fr:"Bac débordant",               niv:"p1", prompt:"an overflowing garbage container with trash spilling out"},
-  {id:"autour",  fr:"Déchets autour du bac",        niv:"p2", prompt:"garbage bags on the ground next to a waste bin"},
-  {id:"gravats", fr:"Gravats / déblais",            niv:"p2", prompt:"construction rubble, stones and debris dumped on the ground"},
-  {id:"verts",   fr:"Déchets verts",                niv:"p2", prompt:"a pile of cut branches, palm leaves and green waste"},
-  {id:"encomb",  fr:"Encombrants",                  niv:"p2", prompt:"discarded furniture, a mattress or bulky items on the sidewalk"},
-  {id:"epars",   fr:"Déchets épars (papiers, plastiques)", niv:"p2", prompt:"litter scattered on the street, plastic bottles and wrappers"},
-  {id:"bacok",   fr:"Bac propre / non plein",       niv:"ok", prompt:"a clean garbage container that is not full"},
-  {id:"propre",  fr:"Voie propre",                  niv:"ok", prompt:"a clean street with no garbage"},
+// ================= TYPES DE DÉCHETS =================
+// Chaque type est cherché dans la photo avec une ou plusieurs descriptions en anglais (modèle OWL-ViT).
+const TYPES = [
+  {id:"bouteille", fr:"Bouteilles",            col:"#1e88e5", q:["a plastic bottle","a glass bottle"]},
+  {id:"canette",   fr:"Canettes",              col:"#546e7a", q:["a soda can"]},
+  {id:"sac",       fr:"Sacs poubelle",         col:"#37474f", q:["a black garbage bag","a full trash bag"]},
+  {id:"plastique", fr:"Plastiques / emballages", col:"#00acc1", q:["a plastic bag","plastic packaging waste"]},
+  {id:"carton",    fr:"Cartons / papiers",     col:"#8d6e63", q:["a cardboard box","paper waste"]},
+  {id:"verts",     fr:"Déchets verts",         col:"#2e7d32", q:["a pile of cut tree branches","palm leaves on the ground","a pile of dry leaves"]},
+  {id:"gravats",   fr:"Gravats",               col:"#9e7b52", q:["construction rubble","a pile of broken bricks and stones","a pile of sand and debris"]},
+  {id:"encomb",    fr:"Encombrants",           col:"#f4511e", q:["an old mattress","an old sofa","broken furniture"]},
+  {id:"pneu",      fr:"Pneus",                 col:"#212121", q:["a car tire"]},
+  {id:"amas",      fr:"Amas de déchets",       col:"#B42318", q:["a pile of garbage","trash scattered on the ground"]},
+  {id:"bac",       fr:"Bac / conteneur",       col:"#127A3E", q:["a green garbage container","a waste bin"], contexte:true},
+];
+const QUERIES = TYPES.flatMap(t => t.q.map(q => ({q, t})));
+const typeOf = q => QUERIES.find(x => x.q === q).t;
+
+// Constats proposés (niv : ok = conforme, p2 = à traiter, p1 = prioritaire)
+const CONSTATS = [
+  {id:"depot",   fr:"Dépôt sauvage",                 niv:"p1"},
+  {id:"debord",  fr:"Bac débordant / déchets autour", niv:"p1"},
+  {id:"gravats", fr:"Gravats / déblais",             niv:"p2"},
+  {id:"encomb",  fr:"Encombrants",                   niv:"p2"},
+  {id:"verts",   fr:"Déchets verts",                 niv:"p2"},
+  {id:"epars",   fr:"Déchets épars",                 niv:"p2"},
+  {id:"bacok",   fr:"Bac propre / non plein",        niv:"ok"},
+  {id:"propre",  fr:"Voie propre",                   niv:"ok"},
 ];
 const NIV = {ok:["ok","Conforme"], p2:["p2","À traiter"], p1:["p1","Prioritaire"]};
-const byId = id => CATS.find(c => c.id === id);
+const constat = id => CONSTATS.find(c => c.id === id);
+
+function proposer(n){   // n = nombre d'objets par type
+  const dechets = Object.entries(n).filter(([k]) => k !== "bac").reduce((a,[,v]) => a+v, 0);
+  if (n.bac && (n.amas || n.sac >= 2 || dechets >= 4)) return "debord";
+  if (n.amas || n.sac >= 3 || dechets >= 6) return "depot";
+  if (n.gravats) return "gravats";
+  if (n.encomb || n.pneu) return "encomb";
+  if (n.verts) return "verts";
+  if (dechets) return "epars";
+  return n.bac ? "bacok" : "propre";
+}
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let clf = null, loading = null, stream = null, gps = null, busy = false, autoT = null, current = null, records = [];
+let det = null, loading = null, stream = null, gps = null, busy = false, current = null, records = [];
 
-// Horloge + GPS
 setInterval(() => $("clock").textContent = new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}), 1000);
 if ("geolocation" in navigator) navigator.geolocation.watchPosition(
   p => { gps = {lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy)}; $("gpsTxt").textContent = `GPS ±${gps.acc} m`; },
@@ -212,16 +240,16 @@ if ("geolocation" in navigator) navigator.geolocation.watchPosition(
 
 const setStatus = (t, warn) => { $("status").textContent = t; $("status").classList.toggle("warn", !!warn); };
 
-// ================= MODÈLE IA (CLIP, dans le navigateur) =================
+// ================= MODÈLE IA (détection d'objets à partir de descriptions) =================
 async function loadModel(){
-  if (clf) return clf;
+  if (det) return det;
   if (loading) return loading;
   $("prog").classList.remove("hidden");
-  setStatus("Téléchargement du modèle IA (≈ 90 Mo, une seule fois)…");
+  setStatus("Téléchargement du modèle IA (une seule fois, de préférence en Wi-Fi)…");
   const files = {};
   loading = (async () => {
     const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1");
-    clf = await pipeline("zero-shot-image-classification", "Xenova/clip-vit-base-patch32", {
+    det = await pipeline("zero-shot-object-detection", "Xenova/owlvit-base-patch32", {
       dtype: "q8",
       progress_callback: p => {
         if (p.status === "progress" && p.total) {
@@ -233,7 +261,7 @@ async function loadModel(){
       }
     });
     $("prog").classList.add("hidden");
-    return clf;
+    return det;
   })().catch(e => { loading = null; $("prog").classList.add("hidden"); setStatus("Échec du chargement du modèle : " + e.message, true); throw e; });
   return loading;
 }
@@ -245,8 +273,8 @@ async function startCam(){
     $("video").srcObject = stream; await $("video").play();
     $("video").classList.remove("hidden"); $("photo").classList.add("hidden"); $("ph").classList.add("hidden");
     $("mainBtn").textContent = "Analyser la scène";
-    setStatus("Cadrez le point à inspecter puis touchez « Analyser ».");
-    loadModel().then(() => setStatus("Modèle prêt. Cadrez le point puis touchez « Analyser ».")).catch(()=>{});
+    setStatus("Cadrez les déchets puis touchez « Analyser ».");
+    loadModel().then(() => setStatus("Modèle prêt. Cadrez les déchets puis touchez « Analyser ».")).catch(()=>{});
   } catch (e) {
     setStatus("Caméra inaccessible (" + e.name + "). Autorisez la caméra ou importez une photo.", true);
   }
@@ -255,95 +283,120 @@ async function startCam(){
 function snapshot(){
   const v = $("video"), p = $("photo"), live = !v.classList.contains("hidden");
   const src = live ? v : p, sw = live ? v.videoWidth : p.naturalWidth, sh = live ? v.videoHeight : p.naturalHeight;
-  const k = Math.min(1, 800/Math.max(sw, sh)), c = document.createElement("canvas");
+  const k = Math.min(1, 900/Math.max(sw, sh)), c = document.createElement("canvas");
   c.width = Math.round(sw*k); c.height = Math.round(sh*k);
   c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", .8);
+  return c;
 }
 
-async function analyse(silent){
+const iou = (a, b) => {
+  const x1 = Math.max(a.xmin,b.xmin), y1 = Math.max(a.ymin,b.ymin), x2 = Math.min(a.xmax,b.xmax), y2 = Math.min(a.ymax,b.ymax);
+  const i = Math.max(0,x2-x1)*Math.max(0,y2-y1), ar = r => (r.xmax-r.xmin)*(r.ymax-r.ymin);
+  return i / (ar(a) + ar(b) - i || 1);
+};
+
+async function analyse(){
   if (busy) return; busy = true;
   const frame = $("frame"); frame.className = "frame scan";
   try {
-    const img = snapshot();
+    const canvas = snapshot(), img = canvas.toDataURL("image/jpeg", .85);
     await loadModel();
-    setStatus("Analyse en cours…");
-    const out = await clf(img, CATS.map(c => c.prompt), {hypothesis_template: "a photo of {}"});
-    const res = out.map(o => ({cat: CATS.find(c => c.prompt === o.label), score:o.score})).sort((a,b)=>b.score-a.score);
-    const top = res[0];
-    frame.className = "frame " + (top.cat.niv === "ok" ? "ok" : "ko");
-    setStatus(`${top.cat.fr} · ${Math.round(top.score*100)} %`);
-    if (silent && top.cat.niv === "ok") return;   // en mode auto, on n'ouvre la fiche que pour une anomalie
-    showResult(img, res);
+    setStatus("Recherche des déchets… (quelques secondes)");
+    const raw = await det(img, QUERIES.map(x => x.q), {threshold:0.05, percentage:true});
+    // suppression des doublons : un même objet trouvé par plusieurs descriptions
+    const kept = [];
+    raw.map(r => ({...r, type:typeOf(r.label)})).sort((a,b)=>b.score-a.score).forEach(r => {
+      if (!kept.some(k => iou(k.box, r.box) > 0.5)) kept.push(r);
+    });
+    frame.className = "frame";
+    showResult(canvas, img, kept);
   } catch (e) {
-    frame.className = "frame"; if (!silent) setStatus("Erreur d'analyse : " + e.message, true);
+    frame.className = "frame"; setStatus("Erreur d'analyse : " + e.message, true);
   } finally { busy = false; }
 }
 
 // ================= FICHE RÉSULTAT =================
-function showResult(img, res){
-  stopAuto();
-  const top = res[0];
-  current = {img, res, date:new Date(), gps: gps ? {...gps} : null};
-  $("rImg").src = img;
-  paintTag(top.cat);
-  $("rConf").textContent = `Confiance ${Math.round(top.score*100)} %`;
-  $("rBars").innerHTML = res.slice(1,4).map(r =>
-    `<div class="bar"><div><span>${esc(r.cat.fr)}</span><span>${Math.round(r.score*100)} %</span></div><span class="t"><i style="width:${Math.round(r.score*100)}%"></i></span></div>`).join("");
-  $("rSel").innerHTML = CATS.map(c => `<option value="${c.id}"${c.id===top.cat.id?" selected":""}>${esc(c.fr)}</option>`).join("");
+function visibles(){ const s = $("rSens").value/100; return current.all.filter(r => r.score >= s); }
+
+function showResult(canvas, img, all){
+  current = {canvas, img, all, date:new Date(), gps: gps ? {...gps} : null};
+  $("rSel").innerHTML = CONSTATS.map(c => `<option value="${c.id}">${esc(c.fr)}</option>`).join("");
   $("rNote").value = "";
   $("rGps").textContent = current.gps ? `Position : ${current.gps.lat.toFixed(5)}, ${current.gps.lng.toFixed(5)} (±${current.gps.acc} m)` : "Position GPS indisponible";
+  refresh(true);
   $("result").classList.remove("hidden");
 }
-function paintTag(cat){
-  const [cls, lib] = NIV[cat.niv];
-  $("rTag").className = "tag " + cls; $("rTag").textContent = lib; $("rCat").textContent = cat.fr;
+
+function refresh(resetSel){
+  const v = visibles(), c = current.canvas, out = $("rPic");
+  out.width = c.width; out.height = c.height;
+  const g = out.getContext("2d"); g.drawImage(c, 0, 0);
+  const lw = Math.max(2, c.width/220), fs = Math.max(12, Math.round(c.width/38));
+  g.lineWidth = lw; g.font = `600 ${fs}px Poppins, sans-serif`;
+  v.forEach(r => {
+    const x = r.box.xmin*c.width, y = r.box.ymin*c.height, w = (r.box.xmax-r.box.xmin)*c.width, h = (r.box.ymax-r.box.ymin)*c.height;
+    g.strokeStyle = r.type.col; g.strokeRect(x, y, w, h);
+    const t = `${r.type.fr} ${Math.round(r.score*100)}`, tw = g.measureText(t).width + 10, ty = y > fs+8 ? y-fs-6 : y;
+    g.fillStyle = r.type.col; g.fillRect(x, ty, tw, fs+6);
+    g.fillStyle = "#fff"; g.fillText(t, x+5, ty+fs);
+  });
+  const n = {}; v.forEach(r => n[r.type.id] = (n[r.type.id]||0) + 1);
+  current.n = n;
+  $("rChips").innerHTML = TYPES.filter(t => n[t.id]).map(t => `<span class="chip" style="background:${t.col}">${esc(t.fr)} <b>${n[t.id]}</b></span>`).join("")
+    || '<span class="r-conf">Aucun déchet détecté. Augmentez la sensibilité ou rapprochez-vous.</span>';
+  current.propose = proposer(n);
+  if (resetSel || !current.touche) $("rSel").value = current.propose;
+  paintTag(constat($("rSel").value));
 }
-$("rSel").onchange = e => paintTag(byId(e.target.value));
-$("rCancel").onclick = () => { $("result").classList.add("hidden"); $("frame").className = "frame"; };
+function paintTag(c){ const [cls, lib] = NIV[c.niv]; $("rTag").className = "tag " + cls; $("rTag").textContent = lib; $("rCat").textContent = c.fr; }
+
+$("rSens").oninput = e => { $("rSensV").textContent = e.target.value; refresh(false); };
+$("rSel").onchange = e => { current.touche = true; paintTag(constat(e.target.value)); };
+$("rCancel").onclick = () => { $("result").classList.add("hidden"); setStatus("Cadrez les déchets puis touchez « Analyser »."); };
 $("rSave").onclick = () => {
-  const chosen = byId($("rSel").value), ia = current.res[0];
-  records.unshift({ ...current, cat:chosen, ia:ia.cat, conf:ia.score, corrige: chosen.id !== ia.cat.id, note:$("rNote").value.trim() });
-  $("result").classList.add("hidden"); $("frame").className = "frame";
+  const c = constat($("rSel").value), pic = $("rPic"), k = Math.min(1, 480/Math.max(pic.width, pic.height));
+  const t = document.createElement("canvas"); t.width = pic.width*k; t.height = pic.height*k;
+  t.getContext("2d").drawImage(pic, 0, 0, t.width, t.height);
+  records.unshift({ date:current.date, gps:current.gps, img:t.toDataURL("image/jpeg",.75), n:{...current.n},
+    constat:c, propose:constat(current.propose), corrige: c.id !== current.propose, note:$("rNote").value.trim() });
+  $("result").classList.add("hidden");
   $("badge").textContent = records.length; $("badge").classList.remove("hidden");
-  setStatus(`Constat enregistré : ${chosen.fr}`);
-  if ($("auto").checked) startAuto();
+  setStatus(`Constat enregistré : ${c.fr}`);
 };
 
 // ================= BOUTONS =================
-$("mainBtn").onclick = () => stream ? analyse(false) : ($("photo").classList.contains("hidden") ? startCam() : analyse(false));
+$("mainBtn").onclick = () => stream ? analyse() : ($("photo").classList.contains("hidden") ? startCam() : analyse());
 $("file").onchange = e => {
   const f = e.target.files[0]; if (!f) return;
-  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; stopAuto(); $("auto").checked = false; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   $("photo").onload = () => {
     $("video").classList.add("hidden"); $("photo").classList.remove("hidden"); $("ph").classList.add("hidden");
-    $("mainBtn").textContent = "Analyser la photo"; analyse(false);
+    $("mainBtn").textContent = "Analyser la photo"; analyse();
   };
   $("photo").src = URL.createObjectURL(f); e.target.value = "";
 };
-function startAuto(){ stopAuto(); autoT = setInterval(() => { if (stream && $("result").classList.contains("hidden")) analyse(true); }, 3000); }
-function stopAuto(){ clearInterval(autoT); autoT = null; }
-$("auto").onchange = e => { if (e.target.checked) { if (!stream) { e.target.checked = false; setStatus("Démarrez d'abord la caméra.", true); return; } startAuto(); } else stopAuto(); };
 
 // ================= HISTORIQUE =================
 $("histBtn").onclick = () => { renderHist(); $("histView").classList.remove("hidden"); };
 $("backBtn").onclick = () => $("histView").classList.add("hidden");
 
 function renderHist(){
-  const ano = records.filter(r => r.cat.niv !== "ok").length;
-  $("kTot").textContent = records.length; $("kAno").textContent = ano; $("kOk").textContent = records.length - ano;
-  const cnt = {}; records.forEach(r => cnt[r.cat.id] = (cnt[r.cat.id]||0) + 1);
-  const max = Math.max(1, ...Object.values(cnt));
-  $("cats").innerHTML = Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([id,n]) => {
-    const c = byId(id), col = c.niv==="ok" ? "var(--green)" : c.niv==="p1" ? "var(--red)" : "var(--orange)";
-    return `<div class="bar"><div><span>${esc(c.fr)}</span><span>${n}</span></div><span class="t"><i style="width:${n/max*100}%;background:${col}"></i></span></div>`;
-  }).join("") || '<div class="empty">Les catégories apparaîtront ici.</div>';
+  const tot = {}; records.forEach(r => Object.entries(r.n).forEach(([k,v]) => { if (k !== "bac") tot[k] = (tot[k]||0) + v; }));
+  $("kTot").textContent = records.length;
+  $("kAno").textContent = records.filter(r => r.constat.niv !== "ok").length;
+  $("kObj").textContent = Object.values(tot).reduce((a,b)=>a+b, 0);
+  const max = Math.max(1, ...Object.values(tot));
+  $("cats").innerHTML = TYPES.filter(t => tot[t.id]).sort((a,b)=>tot[b.id]-tot[a.id]).map(t =>
+    `<div class="bar"><div><span>${esc(t.fr)}</span><span>${tot[t.id]}</span></div><span class="t"><i style="width:${tot[t.id]/max*100}%;background:${t.col}"></i></span></div>`).join("")
+    || '<div class="empty">Les types de déchets apparaîtront ici.</div>';
   $("hList").innerHTML = records.map((r,i) => {
-    const [cls, lib] = NIV[r.cat.niv];
+    const [cls, lib] = NIV[r.constat.niv];
+    const types = TYPES.filter(t => r.n[t.id] && !t.contexte).map(t => `${t.fr} ×${r.n[t.id]}`).join(", ") || "Aucun déchet détecté";
     const loc = r.gps ? `<a href="https://maps.google.com/?q=${r.gps.lat},${r.gps.lng}" target="_blank" rel="noopener">Voir sur la carte</a> (±${r.gps.acc} m)` : "Sans GPS";
     return `<div class="hrow"><img src="${r.img}" alt=""><div class="i">
-      <b>${esc(r.cat.fr)}</b>
-      <span><span class="tag ${cls}" style="padding:2px 8px;font-size:10.5px">${lib}</span> ${r.corrige ? `corrigé (IA : ${esc(r.ia.fr)})` : `IA ${Math.round(r.conf*100)} %`}</span>
+      <b>${esc(r.constat.fr)}</b>
+      <span><span class="tag ${cls}" style="padding:2px 8px;font-size:10.5px">${lib}</span> ${r.corrige ? `corrigé (proposé : ${esc(r.propose.fr)})` : ""}</span>
+      <span>${esc(types)}</span>
       <span>${r.date.toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})} · ${loc}</span>
       ${r.note ? `<span>${esc(r.note)}</span>` : ""}</div>
       <button class="del" data-i="${i}" title="Supprimer">✕</button></div>`;
@@ -358,9 +411,9 @@ $("csvBtn").onclick = () => {
   if (!records.length) return;
   const pad = n => String(n).padStart(2,"0");
   const d = r => `${r.date.getFullYear()}-${pad(r.date.getMonth()+1)}-${pad(r.date.getDate())} ${pad(r.date.getHours())}:${pad(r.date.getMinutes())}`;
-  const rows = [["date","categorie","niveau","categorie_ia","confiance_ia_%","corrige","latitude","longitude","precision_m","remarque"]];
-  records.forEach(r => rows.push([d(r), r.cat.fr, NIV[r.cat.niv][1], r.ia.fr, Math.round(r.conf*100), r.corrige?"oui":"non",
-    r.gps?.lat ?? "", r.gps?.lng ?? "", r.gps?.acc ?? "", r.note]));
+  const rows = [["date","constat","niveau","constat_propose","corrige","latitude","longitude","precision_m","remarque", ...TYPES.map(t => t.fr)]];
+  records.forEach(r => rows.push([d(r), r.constat.fr, NIV[r.constat.niv][1], r.propose.fr, r.corrige?"oui":"non",
+    r.gps?.lat ?? "", r.gps?.lng ?? "", r.gps?.acc ?? "", r.note, ...TYPES.map(t => r.n[t.id] || 0)]));
   const csv = "﻿" + rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(";")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
