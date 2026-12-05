@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F2F57">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Détection déchets · SOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap">
+<style>
+:root{
+  --side:#0F2F57; --side2:#1E4A7A; --side-txt:#D3DFEE; --side-mute:#A9BED8;
+  --navy:#0F2F57; --accent:#2468B0; --accent-d:#1B4F87; --accent-l:#E3EDF8;
+  --bg:#F3F5F8; --card:#FFFFFF; --line:#DCE1E8; --line2:#EEF1F5;
+  --txt:#15202E; --mute:#55606E;
+  --green:#127A3E; --green-l:#E4F4EA; --orange:#D98A2B; --orange-d:#9A4A06; --orange-l:#FDF1E1;
+  --red:#B42318; --red-l:#FDECEA;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:'Poppins',system-ui,sans-serif;color:var(--txt);background:var(--bg);font-size:14px;-webkit-tap-highlight-color:transparent}
+button,input,select{font-family:inherit;font-size:inherit}
+.hidden{display:none!important}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:600;cursor:pointer;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.pri{background:var(--accent);color:#fff}
+.btn.ghost{background:rgba(255,255,255,.1);color:#fff}
+.btn.line{background:#fff;color:var(--accent);border:1.5px solid var(--accent)}
+.btn:disabled{opacity:.45}
+.btn svg{width:20px;height:20px}
+
+/* ---------- Écran caméra (style borne) ---------- */
+.kiosk{position:fixed;inset:0;background:var(--navy);color:#fff;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+.k-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;gap:12px}
+.k-brand{background:#fff;border-radius:10px;padding:6px 10px;display:flex;align-items:center;height:48px}
+.k-brand img{height:36px;width:auto}
+.fallback{font-size:20px;font-weight:700;color:var(--navy);letter-spacing:.5px}
+.fallback b{color:var(--red)}
+.k-clock{text-align:right}
+.k-clock b{font-size:26px;font-weight:600;display:block;line-height:1}
+.k-clock small{color:var(--side-mute);font-size:12px}
+.k-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:6px 18px 12px;min-height:0}
+.frame{position:relative;width:min(88vw,52vh);aspect-ratio:3/4;border-radius:22px;overflow:hidden;border:5px solid var(--side2);background:#081A30;transition:border-color .2s;box-shadow:0 0 0 8px rgba(255,255,255,.04)}
+.frame video,.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame.scan{border-color:var(--orange)}
+.frame.ok{border-color:#3FBF6F}
+.frame.ko{border-color:#E5534B}
+.frame .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--side-mute);font-size:14px}
+.scanline{position:absolute;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--orange),transparent);top:0;animation:scan 1.6s ease-in-out infinite;display:none}
+.frame.scan .scanline{display:block}
+@keyframes scan{50%{top:calc(100% - 3px)}}
+.k-status{font-size:17px;font-weight:500;text-align:center;min-height:48px;max-width:520px;line-height:1.35}
+.k-status.warn{color:#FFD08A}
+.progress{width:min(88vw,52vh);height:6px;background:rgba(255,255,255,.12);border-radius:6px;overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--orange);transition:width .2s}
+.k-actions{display:grid;grid-template-columns:56px 1fr 56px;gap:10px;padding:0 18px calc(18px + env(safe-area-inset-bottom));align-items:center}
+.round{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+.round svg{width:24px;height:24px}
+.round input{display:none}
+.badge{position:absolute;top:-2px;right:-2px;background:var(--red);color:#fff;font-size:11px;font-weight:600;border-radius:10px;padding:1px 6px}
+.big-btn{min-height:60px;font-size:17px}
+.auto{display:flex;align-items:center;gap:8px;color:var(--side-txt);font-size:13px;justify-content:center;padding-bottom:8px}
+.auto input{accent-color:var(--orange);width:18px;height:18px}
+
+/* ---------- Carte résultat ---------- */
+.result{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,26,48,.86);padding:16px;z-index:5;overflow:auto}
+.r-card{background:#fff;color:var(--txt);border-radius:16px;padding:20px 18px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
+.r-top{display:flex;gap:14px;align-items:center}
+.r-top img{width:92px;height:92px;border-radius:12px;object-fit:cover;flex:0 0 92px}
+.tag{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:4px 12px;border-radius:20px;display:inline-block}
+.tag.ok{background:var(--green-l);color:var(--green)}
+.tag.p2{background:var(--orange-l);color:var(--orange-d)}
+.tag.p1{background:var(--red-l);color:var(--red)}
+.r-cat{font-size:20px;font-weight:600;line-height:1.2;margin-top:6px}
+.r-conf{color:var(--mute);font-size:13px}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{font-size:12.5px;color:var(--mute)}
+.bar div{display:flex;justify-content:space-between}
+.bar span.t{display:block;height:6px;background:var(--line2);border-radius:4px;margin-top:3px;overflow:hidden}
+.bar span.t i{display:block;height:100%;background:var(--accent)}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mute)}
+.field select,.field input{border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;color:var(--txt);background:#fff}
+.r-gps{font-size:12.5px;color:var(--mute)}
+.r-btns{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+
+/* ---------- Historique (style espace agent) ---------- */
+.m-wrap{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:10}
+.m-top{background:var(--navy);color:#fff;padding:calc(16px + env(safe-area-inset-top)) 18px 64px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.m-top h2{margin:0;font-size:17px;font-weight:600}
+.m-card{background:#fff;border-radius:14px;margin:-48px 14px 14px;padding:16px;box-shadow:0 2px 10px rgba(15,47,87,.08)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.kpi{background:var(--bg);border-radius:10px;padding:10px;text-align:center}
+.kpi b{font-size:22px;font-weight:600;display:block}
+.kpi small{color:var(--mute);font-size:11.5px}
+.cats{display:flex;flex-direction:column;gap:6px}
+.hist{background:#fff;border-radius:14px;margin:0 14px 14px;padding:6px 14px}
+.hist h3{font-size:14px;font-weight:600;margin:12px 0 4px;display:flex;justify-content:space-between;align-items:center}
+.hrow{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line2)}
+.hrow img{width:60px;height:60px;border-radius:10px;object-fit:cover;flex:0 0 60px}
+.hrow .i{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--mute)}
+.hrow .i b{color:var(--txt);font-size:14px;font-weight:600}
+.hrow a{color:var(--accent)}
+.empty{color:var(--mute);font-size:13px;padding:14px 0}
+.del{background:none;border:0;color:var(--mute);cursor:pointer;padding:8px;min-width:40px;min-height:40px}
+.note{font-size:12px;color:var(--mute);margin:0 18px 24px;text-align:center}
+</style>
+</head>
+<body>
+
+<!-- ================= ÉCRAN CAMÉRA ================= -->
+<div class="kiosk" id="kiosk">
+  <div class="k-head">
+    <!-- Logo : remplacer le texte par <img src="logo.png" alt="SOS"> (ou la data URL du logo de l'app de pointage) -->
+    <div class="k-brand"><span class="fallback">S<b>O</b>S</span></div>
+    <div class="k-clock"><b id="clock">--:--</b><small id="gpsTxt">GPS en attente…</small></div>
+  </div>
+
+  <div class="k-body">
+    <div class="frame" id="frame">
+      <video id="video" playsinline muted class="hidden"></video>
+      <img id="photo" alt="" class="hidden">
+      <div class="ph" id="ph">Touchez « Démarrer la caméra » pour inspecter un point.</div>
+      <div class="scanline"></div>
+    </div>
+    <div class="progress hidden" id="prog"><i id="progBar"></i></div>
+    <div class="k-status" id="status">Détection des anomalies de propreté</div>
+  </div>
+
+  <label class="auto"><input type="checkbox" id="auto"> Analyse automatique toutes les 3 s</label>
+  <div class="k-actions">
+    <label class="round" title="Importer une photo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
+      <input type="file" id="file" accept="image/*">
+    </label>
+    <button class="btn pri big-btn" id="mainBtn">Démarrer la caméra</button>
+    <button class="round" id="histBtn" title="Historique">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+      <span class="badge hidden" id="badge">0</span>
+    </button>
+  </div>
+
+  <!-- Carte résultat -->
+  <div class="result hidden" id="result">
+    <div class="r-card">
+      <div class="r-top">
+        <img id="rImg" alt="">
+        <div><span class="tag" id="rTag"></span><div class="r-cat" id="rCat"></div><div class="r-conf" id="rConf"></div></div>
+      </div>
+      <div class="bars" id="rBars"></div>
+      <label class="field">Corriger la catégorie si besoin<select id="rSel"></select></label>
+      <label class="field">Remarque (rue, quartier, n° de bac…)<input id="rNote" placeholder="Ex. : Bd Al Qods, face école"></label>
+      <div class="r-gps" id="rGps"></div>
+      <div class="r-btns">
+        <button class="btn line" id="rCancel">Annuler</button>
+        <button class="btn pri" id="rSave">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= HISTORIQUE ================= -->
+<div class="m-wrap hidden" id="histView">
+  <div class="m-top">
+    <div class="k-brand" style="height:42px"><span class="fallback">S<b>O</b>S</span></div>
+    <h2>Constats enregistrés</h2>
+    <button class="round" id="backBtn" style="width:44px;height:44px" title="Retour">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="m-card">
+    <div class="kpis">
+      <div class="kpi"><b id="kTot">0</b><small>Constats</small></div>
+      <div class="kpi"><b id="kAno" style="color:var(--red)">0</b><small>Anomalies</small></div>
+      <div class="kpi"><b id="kOk" style="color:var(--green)">0</b><small>Conformes</small></div>
+    </div>
+    <div class="cats" id="cats"></div>
+  </div>
+  <div class="hist">
+    <h3>Détail <button class="btn line" id="csvBtn" style="min-height:36px;padding:6px 12px;font-size:12.5px">Export CSV</button></h3>
+    <div id="hList"><div class="empty">Aucun constat pour l'instant.</div></div>
+  </div>
+  <p class="note">Prototype de test : les constats restent sur ce téléphone le temps de la session. Les corrections de catégorie serviront à entraîner un modèle SOS.</p>
+</div>
+
+<script type="module">
+// ================= CATÉGORIES SOS =================
+// prompt : description en anglais pour le modèle CLIP ; niv : ok = conforme, p2 = à traiter, p1 = prioritaire
+const CATS = [
+  {id:"depot",   fr:"Dépôt sauvage",               niv:"p1", prompt:"an illegal dump with a big pile of garbage on the street"},
+  {id:"debord",  fr:"Bac débordant",               niv:"p1", prompt:"an overflowing garbage container with trash spilling out"},
+  {id:"autour",  fr:"Déchets autour du bac",        niv:"p2", prompt:"garbage bags on the ground next to a waste bin"},
+  {id:"gravats", fr:"Gravats / déblais",            niv:"p2", prompt:"construction rubble, stones and debris dumped on the ground"},
+  {id:"verts",   fr:"Déchets verts",                niv:"p2", prompt:"a pile of cut branches, palm leaves and green waste"},
+  {id:"encomb",  fr:"Encombrants",                  niv:"p2", prompt:"discarded furniture, a mattress or bulky items on the sidewalk"},
+  {id:"epars",   fr:"Déchets épars (papiers, plastiques)", niv:"p2", prompt:"litter scattered on the street, plastic bottles and wrappers"},
+  {id:"bacok",   fr:"Bac propre / non plein",       niv:"ok", prompt:"a clean garbage container that is not full"},
+  {id:"propre",  fr:"Voie propre",                  niv:"ok", prompt:"a clean street with no garbage"},
+];
+const NIV = {ok:["ok","Conforme"], p2:["p2","À traiter"], p1:["p1","Prioritaire"]};
+const byId = id => CATS.find(c => c.id === id);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let clf = null, loading = null, stream = null, gps = null, busy = false, autoT = null, current = null, records = [];
+
+// Horloge + GPS
+setInterval(() => $("clock").textContent = new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}), 1000);
+if ("geolocation" in navigator) navigator.geolocation.watchPosition(
+  p => { gps = {lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy)}; $("gpsTxt").textContent = `GPS ±${gps.acc} m`; },
+  () => { gps = null; $("gpsTxt").textContent = "GPS indisponible"; }, {enableHighAccuracy:true, maximumAge:5000});
+
+const setStatus = (t, warn) => { $("status").textContent = t; $("status").classList.toggle("warn", !!warn); };
+
+// ================= MODÈLE IA (CLIP, dans le navigateur) =================
+async function loadModel(){
+  if (clf) return clf;
+  if (loading) return loading;
+  $("prog").classList.remove("hidden");
+  setStatus("Téléchargement du modèle IA (≈ 90 Mo, une seule fois)…");
+  const files = {};
+  loading = (async () => {
+    const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1");
+    clf = await pipeline("zero-shot-image-classification", "Xenova/clip-vit-base-patch32", {
+      dtype: "q8",
+      progress_callback: p => {
+        if (p.status === "progress" && p.total) {
+          files[p.file] = [p.loaded, p.total];
+          const v = Object.values(files), l = v.reduce((a,b)=>a+b[0],0), t = v.reduce((a,b)=>a+b[1],0);
+          $("progBar").style.width = Math.round(l/t*100) + "%";
+          setStatus(`Téléchargement du modèle IA… ${Math.round(l/1048576)} / ${Math.round(t/1048576)} Mo`);
+        }
+      }
+    });
+    $("prog").classList.add("hidden");
+    return clf;
+  })().catch(e => { loading = null; $("prog").classList.add("hidden"); setStatus("Échec du chargement du modèle : " + e.message, true); throw e; });
+  return loading;
+}
+
+// ================= CAMÉRA =================
+async function startCam(){
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}, width:{ideal:1280}}, audio:false});
+    $("video").srcObject = stream; await $("video").play();
+    $("video").classList.remove("hidden"); $("photo").classList.add("hidden"); $("ph").classList.add("hidden");
+    $("mainBtn").textContent = "Analyser la scène";
+    setStatus("Cadrez le point à inspecter puis touchez « Analyser ».");
+    loadModel().then(() => setStatus("Modèle prêt. Cadrez le point puis touchez « Analyser ».")).catch(()=>{});
+  } catch (e) {
+    setStatus("Caméra inaccessible (" + e.name + "). Autorisez la caméra ou importez une photo.", true);
+  }
+}
+
+function snapshot(){
+  const v = $("video"), p = $("photo"), live = !v.classList.contains("hidden");
+  const src = live ? v : p, sw = live ? v.videoWidth : p.naturalWidth, sh = live ? v.videoHeight : p.naturalHeight;
+  const k = Math.min(1, 800/Math.max(sw, sh)), c = document.createElement("canvas");
+  c.width = Math.round(sw*k); c.height = Math.round(sh*k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", .8);
+}
+
+async function analyse(silent){
+  if (busy) return; busy = true;
+  const frame = $("frame"); frame.className = "frame scan";
+  try {
+    const img = snapshot();
+    await loadModel();
+    setStatus("Analyse en cours…");
+    const out = await clf(img, CATS.map(c => c.prompt), {hypothesis_template: "a photo of {}"});
+    const res = out.map(o => ({cat: CATS.find(c => c.prompt === o.label), score:o.score})).sort((a,b)=>b.score-a.score);
+    const top = res[0];
+    frame.className = "frame " + (top.cat.niv === "ok" ? "ok" : "ko");
+    setStatus(`${top.cat.fr} · ${Math.round(top.score*100)} %`);
+    if (silent && top.cat.niv === "ok") return;   // en mode auto, on n'ouvre la fiche que pour une anomalie
+    showResult(img, res);
+  } catch (e) {
+    frame.className = "frame"; if (!silent) setStatus("Erreur d'analyse : " + e.message, true);
+  } finally { busy = false; }
+}
+
+// ================= FICHE RÉSULTAT =================
+function showResult(img, res){
+  stopAuto();
+  const top = res[0];
+  current = {img, res, date:new Date(), gps: gps ? {...gps} : null};
+  $("rImg").src = img;
+  paintTag(top.cat);
+  $("rConf").textContent = `Confiance ${Math.round(top.score*100)} %`;
+  $("rBars").innerHTML = res.slice(1,4).map(r =>
+    `<div class="bar"><div><span>${esc(r.cat.fr)}</span><span>${Math.round(r.score*100)} %</span></div><span class="t"><i style="width:${Math.round(r.score*100)}%"></i></span></div>`).join("");
+  $("rSel").innerHTML = CATS.map(c => `<option value="${c.id}"${c.id===top.cat.id?" selected":""}>${esc(c.fr)}</option>`).join("");
+  $("rNote").value = "";
+  $("rGps").textContent = current.gps ? `Position : ${current.gps.lat.toFixed(5)}, ${current.gps.lng.toFixed(5)} (±${current.gps.acc} m)` : "Position GPS indisponible";
+  $("result").classList.remove("hidden");
+}
+function paintTag(cat){
+  const [cls, lib] = NIV[cat.niv];
+  $("rTag").className = "tag " + cls; $("rTag").textContent = lib; $("rCat").textContent = cat.fr;
+}
+$("rSel").onchange = e => paintTag(byId(e.target.value));
+$("rCancel").onclick = () => { $("result").classList.add("hidden"); $("frame").className = "frame"; };
+$("rSave").onclick = () => {
+  const chosen = byId($("rSel").value), ia = current.res[0];
+  records.unshift({ ...current, cat:chosen, ia:ia.cat, conf:ia.score, corrige: chosen.id !== ia.cat.id, note:$("rNote").value.trim() });
+  $("result").classList.add("hidden"); $("frame").className = "frame";
+  $("badge").textContent = records.length; $("badge").classList.remove("hidden");
+  setStatus(`Constat enregistré : ${chosen.fr}`);
+  if ($("auto").checked) startAuto();
+};
+
+// ================= BOUTONS =================
+$("mainBtn").onclick = () => stream ? analyse(false) : ($("photo").classList.contains("hidden") ? startCam() : analyse(false));
+$("file").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; stopAuto(); $("auto").checked = false; }
+  $("photo").onload = () => {
+    $("video").classList.add("hidden"); $("photo").classList.remove("hidden"); $("ph").classList.add("hidden");
+    $("mainBtn").textContent = "Analyser la photo"; analyse(false);
+  };
+  $("photo").src = URL.createObjectURL(f); e.target.value = "";
+};
+function startAuto(){ stopAuto(); autoT = setInterval(() => { if (stream && $("result").classList.contains("hidden")) analyse(true); }, 3000); }
+function stopAuto(){ clearInterval(autoT); autoT = null; }
+$("auto").onchange = e => { if (e.target.checked) { if (!stream) { e.target.checked = false; setStatus("Démarrez d'abord la caméra.", true); return; } startAuto(); } else stopAuto(); };
+
+// ================= HISTORIQUE =================
+$("histBtn").onclick = () => { renderHist(); $("histView").classList.remove("hidden"); };
+$("backBtn").onclick = () => $("histView").classList.add("hidden");
+
+function renderHist(){
+  const ano = records.filter(r => r.cat.niv !== "ok").length;
+  $("kTot").textContent = records.length; $("kAno").textContent = ano; $("kOk").textContent = records.length - ano;
+  const cnt = {}; records.forEach(r => cnt[r.cat.id] = (cnt[r.cat.id]||0) + 1);
+  const max = Math.max(1, ...Object.values(cnt));
+  $("cats").innerHTML = Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([id,n]) => {
+    const c = byId(id), col = c.niv==="ok" ? "var(--green)" : c.niv==="p1" ? "var(--red)" : "var(--orange)";
+    return `<div class="bar"><div><span>${esc(c.fr)}</span><span>${n}</span></div><span class="t"><i style="width:${n/max*100}%;background:${col}"></i></span></div>`;
+  }).join("") || '<div class="empty">Les catégories apparaîtront ici.</div>';
+  $("hList").innerHTML = records.map((r,i) => {
+    const [cls, lib] = NIV[r.cat.niv];
+    const loc = r.gps ? `<a href="https://maps.google.com/?q=${r.gps.lat},${r.gps.lng}" target="_blank" rel="noopener">Voir sur la carte</a> (±${r.gps.acc} m)` : "Sans GPS";
+    return `<div class="hrow"><img src="${r.img}" alt=""><div class="i">
+      <b>${esc(r.cat.fr)}</b>
+      <span><span class="tag ${cls}" style="padding:2px 8px;font-size:10.5px">${lib}</span> ${r.corrige ? `corrigé (IA : ${esc(r.ia.fr)})` : `IA ${Math.round(r.conf*100)} %`}</span>
+      <span>${r.date.toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})} · ${loc}</span>
+      ${r.note ? `<span>${esc(r.note)}</span>` : ""}</div>
+      <button class="del" data-i="${i}" title="Supprimer">✕</button></div>`;
+  }).join("") || '<div class="empty">Aucun constat pour l\'instant.</div>';
+  document.querySelectorAll(".del").forEach(b => b.onclick = () => {
+    records.splice(+b.dataset.i, 1); $("badge").textContent = records.length;
+    if (!records.length) $("badge").classList.add("hidden"); renderHist();
+  });
+}
+
+$("csvBtn").onclick = () => {
+  if (!records.length) return;
+  const pad = n => String(n).padStart(2,"0");
+  const d = r => `${r.date.getFullYear()}-${pad(r.date.getMonth()+1)}-${pad(r.date.getDate())} ${pad(r.date.getHours())}:${pad(r.date.getMinutes())}`;
+  const rows = [["date","categorie","niveau","categorie_ia","confiance_ia_%","corrige","latitude","longitude","precision_m","remarque"]];
+  records.forEach(r => rows.push([d(r), r.cat.fr, NIV[r.cat.niv][1], r.ia.fr, Math.round(r.conf*100), r.corrige?"oui":"non",
+    r.gps?.lat ?? "", r.gps?.lng ?? "", r.gps?.acc ?? "", r.note]));
+  const csv = "﻿" + rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(";")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  a.download = "constats_dechets_sos.csv"; a.click();
+};
+</script>
+</body>
+</html>
